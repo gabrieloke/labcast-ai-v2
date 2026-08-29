@@ -1,0 +1,63 @@
+{
+  "total_chunks": 865,
+  "total_episodes": 11,
+  "chunk_size": 1000,
+  "overlap": 200,
+  "episodes": {
+    "1": {
+      "title": "21st Century Biomedical Science Conference 2024: Day 1",
+      "length_chars": 85853,
+      "chunk_count": 108
+    },
+    "2": {
+      "title": "21st Century Biomedical Science Conference 2024: Day 2",
+      "length_chars": 115287,
+      "chunk_count": 145
+    },
+    "3": {
+      "title": "Addressing Genotype Testing Inconsistencies",
+      "length_chars": 26248,
+      "chunk_count": 33
+    },
+    "4": {
+      "title": "Advances in Prenatal and Neonatal Diagnostics",
+      "length_chars": 24310,
+      "chunk_count": 31
+    },
+    "5": {
+      "title": "Beyond The Lab Coat",
+      "length_chars": 50131,
+      "chunk_count": 63
+    },
+    "6": {
+      "title": "CERTIFICATE OR COMPETENCE? 'What really makes you a Good med lab Scientist'",
+      "length_chars": 8544,
+      "chunk_count": 11
+    },
+    "7": {
+      "title": "Carryovers Dont Define You",
+      "length_chars": 11052,
+      "chunk_count": 14
+    },
+    "8": {
+      "title": "From Students to Senior Scientist",
+      "length_chars": 8491,
+      "chunk_count": 11
+    },
+    "9": {
+      "title": "Improving Diagnostics With Point-of-Care Testing (with Timestamps)",
+      "length_chars": 38053,
+      "chunk_count": 48
+    },
+    "10": {
+      "title": "Infectious Disease Outbreaks: The Role of Medical Laboratory Scientists in Disease Preparedness",
+      "length_chars": 13696,
+      "chunk_count": 18
+    },
+    "11": {
+      "title": "Interns or Instruments? The Hidden Exploitation in Medical Labs",
+      "length_chars": 306450,
+      "chunk_count": 383
+    }
+  }
+}

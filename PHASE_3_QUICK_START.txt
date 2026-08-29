@@ -1,0 +1,144 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                                                                            ║
+║                 PHASE 3: QUICK START — EMBEDDING & UPLOAD                 ║
+║                                                                            ║
+║               All 865 chunks ready to embed and upload to Pinecone         ║
+║                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+WHAT YOU NEED
+═══════════════════════════════════════════════════════════════════════════════
+
+✅ embed_and_upload.py
+✅ labcast/ folder with 3 files:
+   ├─ labcast_chunks.jsonl (865 chunks)
+   ├─ labcast_metadata.json (metadata)
+   └─ LABCAST_CHUNKED_DATA.docx (documentation)
+✅ .env file with API keys
+✅ Python 3.8+ installed
+
+═══════════════════════════════════════════════════════════════════════════════
+
+INSTALLATION
+═══════════════════════════════════════════════════════════════════════════════
+
+1. Install dependencies:
+   pip install anthropic pinecone-client python-dotenv
+
+2. Create .env file in same directory as script:
+   ANTHROPIC_API_KEY=sk-ant-...your-key-here...
+   PINECONE_API_KEY=...your-key-here...
+
+3. Verify folder structure:
+   .
+   ├── embed_and_upload.py
+   ├── .env
+   └── labcast/
+       ├── labcast_chunks.jsonl
+       ├── labcast_metadata.json
+       └── LABCAST_CHUNKED_DATA.docx
+
+═══════════════════════════════════════════════════════════════════════════════
+
+RUN THE SCRIPT
+═══════════════════════════════════════════════════════════════════════════════
+
+From the directory containing embed_and_upload.py:
+
+python3 embed_and_upload.py
+
+That's it! The script will:
+
+1. Load 865 chunks
+2. Embed them via Anthropic API (1536 dimensions)
+3. Upload to Pinecone oracle-docs/labcast namespace
+4. Verify all 865 vectors uploaded
+5. Display summary
+
+═══════════════════════════════════════════════════════════════════════════════
+
+WHAT HAPPENS
+═══════════════════════════════════════════════════════════════════════════════
+
+Time: 10-15 minutes (mostly waiting for API)
+Cost: ~$0.04 (incredibly cheap)
+
+Progress:
+- You'll see "Batch 1/18... Batch 2/18..." etc. as chunks are embedded
+- Each batch of 50 chunks takes ~30 seconds
+- Then all batches are uploaded to Pinecone
+- Finally, verification confirms 865 vectors uploaded
+
+═══════════════════════════════════════════════════════════════════════════════
+
+WHEN IT'S DONE
+═══════════════════════════════════════════════════════════════════════════════
+
+You'll see:
+
+  ✓ Namespace 'labcast' now contains 865 vectors
+  ✓ SUCCESS: All 865 chunks uploaded!
+
+  Summary:
+    Total chunks processed: 865
+    Total embeddings created: 865
+    Total vectors uploaded: 865
+    Embedding model: text-embedding-3-small (1536 dimensions)
+    Pinecone namespace: labcast
+
+  ✅ Phase 3 COMPLETE: Embedding and upload finished!
+
+═══════════════════════════════════════════════════════════════════════════════
+
+IF SOMETHING FAILS
+═══════════════════════════════════════════════════════════════════════════════
+
+Common errors and fixes:
+
+"ModuleNotFoundError: No module named 'anthropic'"
+  → pip install anthropic
+
+"ANTHROPIC_API_KEY not set"
+  → Check .env file exists and has your key
+  → Make sure you're in the same directory as .env
+
+"Could not connect to Pinecone"
+  → Check PINECONE_API_KEY is correct
+  → Verify 'oracle-docs' index exists in your account
+
+"File not found: labcast/labcast_chunks.jsonl"
+  → Check you're running from directory containing labcast/ folder
+
+═══════════════════════════════════════════════════════════════════════════════
+
+NEXT STEPS (AFTER EMBEDDING)
+═══════════════════════════════════════════════════════════════════════════════
+
+1. Phase 4: Verification (30 minutes)
+   → Test sample queries to ensure vectors are retrievable
+
+2. Phase 5: Update Flask app (1.5 hours)
+   → Replace SentenceTransformer with Anthropic API
+   → Update app.py to use new embeddings
+
+3. Phase 6: Test locally (2 hours)
+   → Run 8 test queries
+
+4. Phase 7: Deploy to Railway (1 hour)
+   → Push to git and deploy
+
+═══════════════════════════════════════════════════════════════════════════════
+
+SUPPORT
+═══════════════════════════════════════════════════════════════════════════════
+
+Read PHASE_3_SETUP.md for detailed documentation.
+
+═══════════════════════════════════════════════════════════════════════════════
+
+READY?
+
+Just run:
+  python3 embed_and_upload.py
+
+═══════════════════════════════════════════════════════════════════════════════

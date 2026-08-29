@@ -1,0 +1,227 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                                                                            ║
+║                 HOW TO SET UP YOUR LABCAST FOLDER                         ║
+║                                                                            ║
+║                 You have labcast/ — we need to add 2 files                ║
+║                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+CURRENT STATE (What you have)
+═══════════════════════════════════════════════════════════════════════════════
+
+labcast/
+├── LABCAST_CHUNKED_DATA.docx   ✓ Already have
+├── labcast_chunks.jsonl        ✓ Already have
+└── labcast_metadata.json       ✓ Already have
+
+NEEDED STATE (What we're building)
+═══════════════════════════════════════════════════════════════════════════════
+
+my-labcast-build/
+├── embed_and_upload.py         ← NEED TO ADD (download from outputs)
+├── .env                        ← NEED TO ADD (create new text file)
+└── labcast/                    ← Your existing folder ✓
+    ├── LABCAST_CHUNKED_DATA.docx
+    ├── labcast_chunks.jsonl
+    └── labcast_metadata.json
+
+THE DIFFERENCE
+═══════════════════════════════════════════════════════════════════════════════
+
+You have:                        You need to add:
+labcast/                         parent folder/
+  (3 files)          →             ├── embed_and_upload.py
+                                   ├── .env
+                                   └── labcast/  (3 files)
+
+STEP 1: DOWNLOAD embed_and_upload.py
+═══════════════════════════════════════════════════════════════════════════════
+
+Where: /mnt/user-data/outputs/
+File: embed_and_upload.py (4.7KB)
+
+How to download on Mac:
+  1. Open Finder
+  2. Navigate to Downloads
+  3. Look for embed_and_upload.py
+  4. Drag it to your main project folder (same level as labcast/)
+
+How to download on Windows:
+  1. Open File Explorer
+  2. Look for embed_and_upload.py
+  3. Copy to your main project folder (same level as labcast/)
+
+STEP 2: CREATE .env FILE
+═══════════════════════════════════════════════════════════════════════════════
+
+What is .env?
+  A text file that stores your API keys securely
+
+How to create on Mac:
+  1. Open TextEdit (Applications > Utilities > TextEdit)
+  2. Create new blank document
+  3. Go to Format menu → select "Plain Text"
+  4. Type this content:
+
+     ANTHROPIC_API_KEY=sk-ant-...paste-your-key-here...
+     PINECONE_API_KEY=...paste-your-key-here...
+
+  5. Save: File → Save
+  6. Name it: .env (exactly this)
+  7. Make sure it says "Plain Text" at top
+  8. Save in same folder as embed_and_upload.py
+
+How to create on Windows:
+  1. Open Notepad or VS Code
+  2. Type this content:
+
+     ANTHROPIC_API_KEY=sk-ant-...paste-your-key-here...
+     PINECONE_API_KEY=...paste-your-key-here...
+
+  3. Save as: .env (keep quotes off)
+  4. Save in same folder as embed_and_upload.py
+
+CRITICAL: Replace the placeholders with YOUR ACTUAL API KEYS
+═══════════════════════════════════════════════════════════════════════════════
+
+Where to get API keys:
+
+ANTHROPIC_API_KEY:
+  → Go to https://console.anthropic.com
+  → Log in with your account
+  → Go to API keys section
+  → Copy your API key
+  → Paste into .env (it starts with sk-ant-)
+
+PINECONE_API_KEY:
+  → Go to https://console.pinecone.io
+  → Log in with your account
+  → Go to API keys section
+  → Copy your API key
+  → Paste into .env
+
+Your .env should look like:
+  ANTHROPIC_API_KEY=sk-ant-aBcD1234eFgH5678...
+  PINECONE_API_KEY=1a2b3c4d-5e6f-7890-abcd-ef1234567890
+
+STEP 3: VERIFY FOLDER STRUCTURE
+═══════════════════════════════════════════════════════════════════════════════
+
+Open Finder (Mac) or File Explorer (Windows) and check:
+
+my-labcast-build/
+├── embed_and_upload.py  ← Should see this file
+├── .env                 ← Should see this file (no extension)
+└── labcast/             ← Your existing folder
+    ├── LABCAST_CHUNKED_DATA.docx
+    ├── labcast_chunks.jsonl
+    └── labcast_metadata.json
+
+Checklist:
+  ☐ embed_and_upload.py exists (same level as labcast/)
+  ☐ .env exists (same level as labcast/)
+  ☐ .env has NO extension (not .env.txt)
+  ☐ labcast/ folder exists
+  ☐ All 3 files are INSIDE labcast/
+
+STEP 4: INSTALL DEPENDENCIES
+═══════════════════════════════════════════════════════════════════════════════
+
+Open Terminal and run:
+
+pip install anthropic pinecone-client python-dotenv
+
+This installs the Python packages needed by the script.
+
+STEP 5: NAVIGATE TO YOUR FOLDER
+═══════════════════════════════════════════════════════════════════════════════
+
+In Terminal, navigate to your main folder:
+
+cd /path/to/my-labcast-build/
+
+Replace /path/to/ with actual path to your folder.
+
+Example on Mac:
+  cd ~/Desktop/my-labcast-build/
+
+Example on Windows:
+  cd C:\Users\YourName\Documents\my-labcast-build\
+
+STEP 6: RUN THE SCRIPT
+═══════════════════════════════════════════════════════════════════════════════
+
+In Terminal, type:
+
+python3 embed_and_upload.py
+
+Press Enter.
+
+You should see:
+  Initializing Anthropic and Pinecone clients...
+  Configuration:
+    Pinecone Index: oracle-docs
+    Namespace: labcast
+  ...
+  
+  Embedding and uploading chunks...
+  [Batch 1/18] Embedding 50 texts...
+  [Batch 2/18] Embedding 50 texts...
+  (and so on for 18 batches)
+
+This takes 10-15 minutes.
+
+STEP 7: WAIT FOR COMPLETION
+═══════════════════════════════════════════════════════════════════════════════
+
+The script will automatically:
+  1. Load chunks
+  2. Embed them
+  3. Upload to Pinecone
+  4. Verify upload
+  5. Show summary
+
+When done, you'll see:
+
+✅ Phase 3 COMPLETE: Embedding and upload finished!
+
+If you see this, congrats! Phase 3 is done.
+
+═══════════════════════════════════════════════════════════════════════════════
+
+TROUBLESHOOTING
+═══════════════════════════════════════════════════════════════════════════════
+
+"ModuleNotFoundError: No module named 'anthropic'"
+  → Run: pip install anthropic
+
+"ANTHROPIC_API_KEY not set"
+  → Check .env file exists and has correct key
+  → Make sure you're running from folder containing .env
+
+"File not found: labcast/labcast_chunks.jsonl"
+  → Check labcast/ folder exists
+  → Check it contains all 3 files
+  → Make sure you're in correct folder
+
+"zsh: command not found: python3"
+  → Install Python: https://www.python.org/downloads/
+  → Or try: python embed_and_upload.py (instead of python3)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+SUMMARY
+═══════════════════════════════════════════════════════════════════════════════
+
+1. Download embed_and_upload.py
+2. Create .env with your API keys
+3. Place both in same folder as labcast/
+4. Open Terminal
+5. Run: pip install anthropic pinecone-client python-dotenv
+6. Run: python3 embed_and_upload.py
+7. Wait 10-15 minutes
+8. See ✅ COMPLETE message
+
+That's it!
+
+═══════════════════════════════════════════════════════════════════════════════
