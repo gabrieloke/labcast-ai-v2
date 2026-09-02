@@ -1,170 +1,816 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>LabCast AI</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; }
-        .container { display: flex; height: 100vh; flex-direction: column; }
-        .header { background: #667eea; color: white; padding: 20px; text-align: center; position: relative; }
-        .header h1 { font-size: 28px; }
-        .header p { font-size: 14px; opacity: 0.9; margin-top: 4px; }
-        .logout-btn { position: absolute; top: 16px; right: 16px; padding: 8px 16px; background: #ff6b6b; color: white; border: none; border-radius: 4px; font-size: 12px; cursor: pointer; }
-        .chat-area { flex: 1; overflow-y: auto; padding: 20px; }
-        .message { margin-bottom: 18px; display: flex; flex-direction: column; }
-        .message.user { align-items: flex-end; }
-        .message.assistant { align-items: flex-start; }
-        .message-content { max-width: 75%; padding: 14px 18px; border-radius: 8px; line-height: 1.55; word-wrap: break-word; }
-        .message.user .message-content { background: #667eea; color: white; }
-        .message.assistant .message-content { background: white; border: 1px solid #ddd; }
-        .message-content p { margin-bottom: 10px; }
-        .message-content p:last-child { margin-bottom: 0; }
-        .message-content ul, .message-content ol { margin: 10px 0 10px 22px; }
-        .message-content li { margin-bottom: 5px; }
-        .message-content strong { font-weight: 600; }
-        .message-content code { background: #f0f0f0; padding: 2px 5px; border-radius: 3px; font-size: 13px; }
-        .sources { font-size: 12px; color: #666; margin-top: 8px; max-width: 75%; }
-        .sources-intro { font-style: italic; margin-bottom: 3px; }
-        .sources-list { margin-left: 14px; }
-        .input-area { padding: 18px; background: white; border-top: 1px solid #ddd; display: flex; gap: 10px; }
-        input { flex: 1; padding: 13px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; }
-        .send-btn { padding: 13px 26px; background: #667eea; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
-        .send-btn:disabled { background: #aab; cursor: not-allowed; }
-        .loading { color: #999; font-style: italic; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>LabCast AI</title>
+<style>
+* {
+margin: 0;
+padding: 0;
+box-sizing: border-box;
+}
+
+body {
+font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+background: #f5f5f5;
+color: #333;
+height: 100vh;
+overflow: hidden;
+}
+
+.container {
+display: flex;
+height: 100vh;
+}
+
+/* DESKTOP: Sidebar visible */
+.sidebar {
+width: 300px;
+background: #2c3e50;
+color: white;
+padding: 20px;
+overflow-y: auto;
+border-right: 1px solid #34495e;
+transition: transform 0.3s ease, width 0.3s ease;
+}
+
+/* MOBILE: Sidebar hidden by default */
+@media (max-width: 768px) {
+.sidebar {
+position: fixed;
+left: 0;
+top: 0;
+width: 250px;
+height: 100vh;
+z-index: 999;
+transform: translateX(-100%);
+padding-top: 70px;
+}
+
+.sidebar.open {
+transform: translateX(0);
+box-shadow: 2px 0 10px rgba(0, 0, 0, 0.3);
+}
+}
+
+.sidebar h2 {
+font-size: 18px;
+margin-bottom: 20px;
+padding-bottom: 10px;
+border-bottom: 1px solid #34495e;
+}
+
+.sidebar button {
+width: 100%;
+padding: 12px;
+margin-bottom: 10px;
+background: #3498db;
+color: white;
+border: none;
+border-radius: 4px;
+cursor: pointer;
+font-size: 14px;
+transition: background 0.2s;
+touch-action: manipulation;
+}
+
+.sidebar button:active {
+background: #2980b9;
+}
+
+.conversation-item {
+padding: 12px;
+margin-bottom: 8px;
+background: #34495e;
+border-radius: 4px;
+cursor: pointer;
+font-size: 13px;
+word-break: break-word;
+transition: background 0.2s;
+touch-action: manipulation;
+}
+
+.conversation-item:active {
+background: #3d5472;
+}
+
+.conversation-item.active {
+background: #3498db;
+}
+
+.sidebar .logout-btn {
+background: #e74c3c;
+margin-top: 20px;
+}
+
+.sidebar .logout-btn:active {
+background: #c0392b;
+}
+
+.main-area {
+flex: 1;
+display: flex;
+flex-direction: column;
+background: white;
+}
+
+/* HAMBURGER MENU */
+.hamburger {
+display: none;
+position: fixed;
+top: 15px;
+left: 15px;
+z-index: 1000;
+background: none;
+border: none;
+cursor: pointer;
+font-size: 28px;
+color: white;
+width: 44px;
+height: 44px;
+padding: 8px;
+touch-action: manipulation;
+}
+
+.hamburger:active {
+opacity: 0.7;
+}
+
+@media (max-width: 768px) {
+.hamburger {
+display: block;
+}
+}
+
+/* OVERLAY for mobile sidebar */
+.sidebar-overlay {
+display: none;
+position: fixed;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+background: rgba(0, 0, 0, 0.5);
+z-index: 998;
+}
+
+.sidebar-overlay.show {
+display: block;
+}
+
+.chat-header {
+background: #2c3e50;
+color: white;
+padding: 15px 20px;
+border-bottom: 1px solid #ddd;
+display: flex;
+justify-content: space-between;
+align-items: center;
+min-height: 60px;
+}
+
+@media (max-width: 768px) {
+.chat-header {
+padding-left: 60px;
+padding-right: 15px;
+}
+}
+
+.chat-header h1 {
+font-size: 20px;
+}
+
+@media (max-width: 480px) {
+.chat-header h1 {
+font-size: 16px;
+}
+}
+
+.header-buttons {
+display: flex;
+gap: 10px;
+}
+
+@media (max-width: 480px) {
+.header-buttons {
+gap: 8px;
+flex-wrap: wrap;
+}
+}
+
+.header-buttons button {
+padding: 10px 12px;
+background: #3498db;
+color: white;
+border: none;
+border-radius: 4px;
+cursor: pointer;
+font-size: 13px;
+white-space: nowrap;
+touch-action: manipulation;
+min-height: 44px;
+}
+
+@media (max-width: 480px) {
+.header-buttons button {
+padding: 8px 10px;
+font-size: 12px;
+min-height: 40px;
+}
+}
+
+.header-buttons button:active {
+background: #2980b9;
+}
+
+.chat-container {
+flex: 1;
+overflow-y: auto;
+-webkit-overflow-scrolling: touch;
+padding: 15px;
+}
+
+@media (max-width: 480px) {
+.chat-container {
+padding: 12px;
+}
+}
+
+.message {
+margin-bottom: 15px;
+padding: 12px;
+border-radius: 6px;
+max-width: 85%;
+word-wrap: break-word;
+}
+
+@media (max-width: 480px) {
+.message {
+max-width: 90%;
+padding: 10px;
+margin-bottom: 12px;
+font-size: 14px;
+}
+}
+
+.message.user {
+background: #3498db;
+color: white;
+margin-left: auto;
+text-align: right;
+}
+
+.message.assistant {
+background: #ecf0f1;
+color: #2c3e50;
+}
+
+.message-content {
+word-wrap: break-word;
+line-height: 1.4;
+}
+
+.sources {
+margin-top: 10px;
+padding-top: 10px;
+border-top: 1px solid rgba(0, 0, 0, 0.1);
+font-size: 11px;
+}
+
+@media (max-width: 480px) {
+.sources {
+font-size: 10px;
+}
+}
+
+.source-item {
+margin: 5px 0;
+opacity: 0.8;
+}
+
+.input-area {
+padding: 12px;
+border-top: 1px solid #ddd;
+background: #f9f9f9;
+display: flex;
+gap: 8px;
+align-items: center;
+min-height: 60px;
+}
+
+@media (max-width: 480px) {
+.input-area {
+padding: 10px;
+gap: 8px;
+}
+}
+
+.input-area input {
+flex: 1;
+padding: 12px;
+border: 1px solid #ddd;
+border-radius: 4px;
+font-size: 14px;
+font-family: inherit;
+min-height: 44px;
+}
+
+@media (max-width: 480px) {
+.input-area input {
+padding: 10px;
+font-size: 16px;
+min-height: 40px;
+}
+}
+
+.input-area input:focus {
+outline: none;
+border-color: #3498db;
+box-shadow: 0 0 5px rgba(52, 152, 219, 0.3);
+}
+
+.input-area button {
+padding: 12px 16px;
+background: #3498db;
+color: white;
+border: none;
+border-radius: 4px;
+cursor: pointer;
+font-size: 14px;
+transition: background 0.2s;
+min-height: 44px;
+white-space: nowrap;
+touch-action: manipulation;
+}
+
+@media (max-width: 480px) {
+.input-area button {
+padding: 10px 12px;
+font-size: 12px;
+min-height: 40px;
+}
+}
+
+.input-area button:active {
+background: #2980b9;
+}
+
+.input-area button:disabled {
+background: #95a5a6;
+cursor: not-allowed;
+}
+
+.modal {
+display: none;
+position: fixed;
+z-index: 2000;
+left: 0;
+top: 0;
+width: 100%;
+height: 100%;
+background-color: rgba(0, 0, 0, 0.6);
+animation: fadeIn 0.3s;
+overflow-y: auto;
+-webkit-overflow-scrolling: touch;
+}
+
+@keyframes fadeIn {
+from { opacity: 0; }
+to { opacity: 1; }
+}
+
+.modal-content {
+background-color: white;
+margin: 20px auto;
+padding: 25px;
+border-radius: 8px;
+width: 90%;
+max-width: 600px;
+max-height: 85vh;
+overflow-y: auto;
+-webkit-overflow-scrolling: touch;
+box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+@media (max-width: 480px) {
+.modal-content {
+width: 95%;
+margin: 50px auto 20px;
+padding: 20px;
+border-radius: 6px;
+}
+}
+
+.modal-content h2 {
+margin-bottom: 15px;
+color: #2c3e50;
+font-size: 18px;
+}
+
+@media (max-width: 480px) {
+.modal-content h2 {
+font-size: 16px;
+}
+}
+
+.modal-content h3 {
+margin-top: 15px;
+margin-bottom: 10px;
+color: #34495e;
+font-size: 14px;
+}
+
+@media (max-width: 480px) {
+.modal-content h3 {
+font-size: 13px;
+}
+}
+
+.modal-content p {
+margin-bottom: 12px;
+line-height: 1.5;
+color: #555;
+font-size: 14px;
+}
+
+@media (max-width: 480px) {
+.modal-content p {
+font-size: 13px;
+margin-bottom: 10px;
+}
+}
+
+.modal-content ul {
+margin-left: 20px;
+margin-bottom: 12px;
+}
+
+.modal-content li {
+margin-bottom: 8px;
+line-height: 1.5;
+font-size: 14px;
+}
+
+@media (max-width: 480px) {
+.modal-content li {
+font-size: 13px;
+margin-bottom: 6px;
+}
+}
+
+.modal-buttons {
+margin-top: 20px;
+display: flex;
+gap: 10px;
+justify-content: flex-end;
+}
+
+@media (max-width: 480px) {
+.modal-buttons {
+flex-direction: column;
+gap: 8px;
+}
+}
+
+.modal-buttons button {
+padding: 12px 20px;
+border: none;
+border-radius: 4px;
+cursor: pointer;
+font-size: 14px;
+transition: background 0.2s;
+min-height: 44px;
+touch-action: manipulation;
+}
+
+@media (max-width: 480px) {
+.modal-buttons button {
+width: 100%;
+min-height: 40px;
+font-size: 13px;
+}
+}
+
+.modal-buttons .close-btn {
+background: #3498db;
+color: white;
+}
+
+.modal-buttons .close-btn:active {
+background: #2980b9;
+}
+
+.modal.show {
+display: flex;
+align-items: flex-start;
+justify-content: center;
+}
+
+.loading {
+display: inline-block;
+width: 12px;
+height: 12px;
+border-radius: 50%;
+background: #3498db;
+animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+0% { transform: rotate(0deg); }
+100% { transform: rotate(360deg); }
+}
+
+.error {
+background: #e74c3c;
+color: white;
+padding: 12px;
+border-radius: 4px;
+margin-bottom: 10px;
+font-size: 13px;
+}
+
+.footer {
+background: #ecf0f1;
+padding: 12px;
+text-align: center;
+font-size: 11px;
+color: #7f8c8d;
+border-top: 1px solid #bdc3c7;
+}
+
+@media (max-width: 480px) {
+.footer {
+font-size: 10px;
+padding: 10px;
+}
+}
+
+.footer a {
+color: #3498db;
+text-decoration: none;
+cursor: pointer;
+}
+
+.footer a:active {
+text-decoration: underline;
+}
+
+/* Prevent zooming on input focus on iOS */
+input {
+font-size: 16px !important;
+}
+</style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>LabCast AI</h1>
-            <p>Ask questions about biomedical science and laboratory medicine</p>
-            <button class="logout-btn" onclick="logout()">Logout</button>
-        </div>
-        <div class="chat-area" id="chatArea"></div>
-        <div class="input-area">
-            <input type="text" id="messageInput" placeholder="Ask a question..." />
-            <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
-        </div>
-    </div>
+<div id="disclaimerModal" class="modal show">
+<div class="modal-content">
+<h2>Welcome to LabCast AI</h2>
+<h3>Important Disclaimer</h3>
+<p><strong>AI-Generated Responses:</strong> LabCast AI uses artificial intelligence to answer questions based on MedLabConvo episode transcripts. While we strive for accuracy, AI responses can contain errors, omissions, or misinterpretations.</p>
+<ul>
+<li>Verify important information from authoritative sources before making decisions</li>
+<li>Do not use this tool for medical diagnosis or treatment recommendations</li>
+<li>Always consult qualified healthcare professionals for medical advice</li>
+<li>Episode citations are provided but may be inaccurate due to chunking limitations</li>
+</ul>
 
-    <script>
-        async function sendMessage() {
-            const input = document.getElementById('messageInput');
-            const btn = document.getElementById('sendBtn');
-            const message = input.value.trim();
-            if (!message) return;
+<h3>Privacy Notice</h3>
+<p><strong>Data Collection:</strong> This application collects and stores:</p>
+<ul>
+<li>Your username and password (hashed for security)</li>
+<li>Your conversations and questions</li>
+<li>Responses generated by the AI system</li>
+</ul>
+<p><strong>Data Usage:</strong> Your data is used to:</p>
+<ul>
+<li>Provide conversation history across sessions</li>
+<li>Improve the system (only with your consent)</li>
+</ul>
+<p><strong>Data Security:</strong> We implement industry-standard security measures. However, no system is completely secure. Do not enter sensitive personal health information.</p>
+<p><strong>Third-Party Services:</strong> This application uses OpenAI (embeddings), Anthropic (Claude AI), and Pinecone (vector storage). Review their privacy policies for details on how they handle data.</p>
 
-            input.value = '';
-            btn.disabled = true;
+<div class="modal-buttons">
+<button class="close-btn" onclick="closeDisclaimerModal()">I Understand, Continue</button>
+</div>
+</div>
+</div>
 
-            addUserMessage(message);
-            addLoading();
+<div class="container">
+<!-- HAMBURGER BUTTON (Mobile Only) -->
+<button class="hamburger" onclick="toggleSidebar()">☰</button>
 
-            try {
-                const response = await fetch('/chat', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message })
-                });
+<!-- SIDEBAR OVERLAY (Mobile Only) -->
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
 
-                removeLoading();
+<!-- SIDEBAR -->
+<div class="sidebar" id="sidebar">
+<h2>LabCast AI</h2>
+<button onclick="newChat(); closeSidebar();">+ New Chat</button>
+<div id="conversationList"></div>
+<button class="logout-btn" onclick="logout()">Logout</button>
+</div>
 
-                if (response.ok) {
-                    const data = await response.json();
-                    addAssistantMessage(data.message, data.sources);
-                } else {
-                    const err = await response.json().catch(() => ({}));
-                    addAssistantMessage('<p>Sorry, something went wrong: ' + (err.error || response.status) + '</p>', []);
-                }
-            } catch (error) {
-                removeLoading();
-                addAssistantMessage('<p>Connection error: ' + error.message + '</p>', []);
-            }
+<!-- MAIN CHAT AREA -->
+<div class="main-area">
+<div class="chat-header">
+<h1>LabCast AI</h1>
+<div class="header-buttons">
+<button onclick="showDisclaimerModal()">ℹ️</button>
+<button onclick="toggleMute()" id="muteBtn">🔊</button>
+</div>
+</div>
 
-            btn.disabled = false;
-            input.focus();
-        }
+<div class="chat-container" id="chatContainer"></div>
 
-        function addUserMessage(text) {
-            const chatArea = document.getElementById('chatArea');
-            const wrapper = document.createElement('div');
-            wrapper.className = 'message user';
+<div class="footer">
+<p>LabCast AI provides answers based on MedLabConvo episode transcripts.</p>
+<p><a onclick="showDisclaimerModal()">Privacy & Disclaimer</a></p>
+</div>
 
-            const content = document.createElement('div');
-            content.className = 'message-content';
-            // textContent here on purpose — user input is never parsed as HTML
-            content.textContent = text;
+<div class="input-area">
+<input type="text" id="messageInput" placeholder="Ask a question..." onkeypress="handleKeyPress(event)">
+<button id="sendBtn" onclick="sendMessage()">Send</button>
+</div>
+</div>
+</div>
 
-            wrapper.appendChild(content);
-            chatArea.appendChild(wrapper);
-            chatArea.scrollTop = chatArea.scrollHeight;
-        }
+<script>
+let currentConversationId = null;
+let isMuted = false;
+const username = "{{ username }}";
 
-        function addAssistantMessage(html, sources) {
-            const chatArea = document.getElementById('chatArea');
-            const wrapper = document.createElement('div');
-            wrapper.className = 'message assistant';
+// MOBILE SIDEBAR TOGGLE
+function toggleSidebar() {
+const sidebar = document.getElementById('sidebar');
+const overlay = document.getElementById('sidebarOverlay');
+sidebar.classList.toggle('open');
+overlay.classList.toggle('show');
+}
 
-            const content = document.createElement('div');
-            content.className = 'message-content';
-            // innerHTML here on purpose — the server sends rendered markdown
-            content.innerHTML = html;
-            wrapper.appendChild(content);
+function closeSidebar() {
+const sidebar = document.getElementById('sidebar');
+const overlay = document.getElementById('sidebarOverlay');
+sidebar.classList.remove('open');
+overlay.classList.remove('show');
+}
 
-            if (sources && sources.length > 0) {
-                const sourcesDiv = document.createElement('div');
-                sourcesDiv.className = 'sources';
+function closeDisclaimerModal() {
+const modal = document.getElementById('disclaimerModal');
+modal.classList.remove('show');
+loadConversationHistory();
+}
 
-                const intro = document.createElement('div');
-                intro.className = 'sources-intro';
-                intro.textContent = 'To learn more, watch these episodes on the MedLabConvo YouTube page:';
-                sourcesDiv.appendChild(intro);
+function showDisclaimerModal() {
+const modal = document.getElementById('disclaimerModal');
+modal.classList.add('show');
+}
 
-                const list = document.createElement('div');
-                list.className = 'sources-list';
-                sources.forEach(s => {
-                    const item = document.createElement('div');
-                    item.textContent = '• ' + s.episode;
-                    list.appendChild(item);
-                });
-                sourcesDiv.appendChild(list);
-                wrapper.appendChild(sourcesDiv);
-            }
+function loadConversationHistory() {
+fetch('/get_history')
+.then(r => r.json())
+.then(data => {
+const list = document.getElementById('conversationList');
+list.innerHTML = '';
+data.history.forEach(conv => {
+const item = document.createElement('div');
+item.className = 'conversation-item';
+item.textContent = conv.title;
+item.onclick = () => {
+loadConversation(conv.id);
+closeSidebar();
+};
+list.appendChild(item);
+});
+});
+}
 
-            chatArea.appendChild(wrapper);
-            chatArea.scrollTop = chatArea.scrollHeight;
-        }
+function loadConversation(id) {
+currentConversationId = id;
+fetch(`/conversation/${id}`)
+.then(r => r.json())
+.then(data => {
+document.getElementById('chatContainer').innerHTML = '';
+data.messages.forEach(msg => {
+addMessageToChat(msg.question, 'user');
+addMessageToChat(msg.answer, 'assistant', msg.sources);
+});
+scrollToBottom();
+});
+}
 
-        function addLoading() {
-            const chatArea = document.getElementById('chatArea');
-            const wrapper = document.createElement('div');
-            wrapper.className = 'message assistant';
-            wrapper.id = 'loadingMessage';
+function newChat() {
+fetch('/new_chat', { method: 'POST' })
+.then(() => {
+currentConversationId = null;
+document.getElementById('chatContainer').innerHTML = '';
+document.getElementById('messageInput').value = '';
+loadConversationHistory();
+})
+.catch(e => console.error('Error creating new chat:', e));
+}
 
-            const content = document.createElement('div');
-            content.className = 'message-content loading';
-            content.textContent = 'Thinking...';
+function sendMessage() {
+const input = document.getElementById('messageInput').value.trim();
+if (!input) return;
 
-            wrapper.appendChild(content);
-            chatArea.appendChild(wrapper);
-            chatArea.scrollTop = chatArea.scrollHeight;
-        }
+const btn = document.getElementById('sendBtn');
+btn.disabled = true;
+btn.innerHTML = '<div class="loading"></div>';
 
-        function removeLoading() {
-            const loading = document.getElementById('loadingMessage');
-            if (loading) loading.remove();
-        }
+addMessageToChat(input, 'user');
+document.getElementById('messageInput').value = '';
 
-        async function logout() {
-            await fetch('/logout', { method: 'POST' });
-            window.location.href = '/';
-        }
+fetch('/chat_api', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ message: input })
+})
+.then(r => r.json())
+.then(data => {
+if (data.error) {
+addMessageToChat('Error: ' + data.error, 'assistant');
+} else {
+addMessageToChat(data.message, 'assistant', data.sources);
+}
+loadConversationHistory();
+})
+.catch(e => {
+addMessageToChat('Error: ' + e, 'assistant');
+})
+.finally(() => {
+btn.disabled = false;
+btn.innerHTML = 'Send';
+scrollToBottom();
+});
+}
 
-        document.getElementById('messageInput').addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') sendMessage();
-        });
+function addMessageToChat(text, role, sources = []) {
+const container = document.getElementById('chatContainer');
+const msgDiv = document.createElement('div');
+msgDiv.className = 'message ' + role;
 
-        document.getElementById('messageInput').focus();
-    </script>
+let content = `<div class="message-content">${text}</div>`;
+if (sources && sources.length > 0) {
+content += '<div class="sources"><strong>Sources:</strong>';
+sources.forEach(s => {
+content += `<div class="source-item">• ${s.episode}</div>`;
+});
+content += '</div>';
+}
+
+msgDiv.innerHTML = content;
+container.appendChild(msgDiv);
+
+if (role === 'assistant') {
+speakText(text);
+}
+}
+
+function speakText(text) {
+if (isMuted) return;
+
+const plainText = text.replace(/<[^>]*>/g, '');
+
+if ('speechSynthesis' in window) {
+const utterance = new SpeechSynthesisUtterance(plainText);
+utterance.rate = 1;
+utterance.pitch = 1;
+utterance.volume = 1;
+window.speechSynthesis.speak(utterance);
+}
+}
+
+function toggleMute() {
+isMuted = !isMuted;
+const btn = document.getElementById('muteBtn');
+btn.textContent = isMuted ? '🔇' : '🔊';
+}
+
+function scrollToBottom() {
+const container = document.getElementById('chatContainer');
+container.scrollTop = container.scrollHeight;
+}
+
+function handleKeyPress(e) {
+if (e.key === 'Enter') {
+sendMessage();
+}
+}
+
+function logout() {
+fetch('/logout', { method: 'POST' })
+.then(() => window.location.href = '/login');
+}
+
+// Prevent pull-to-refresh on mobile
+document.addEventListener('touchmove', function(e) {
+if (e.touches.length > 1) {
+e.preventDefault();
+}
+}, false);
+
+loadConversationHistory();
+</script>
 </body>
 </html>
