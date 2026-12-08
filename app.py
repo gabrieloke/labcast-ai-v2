@@ -3,7 +3,7 @@ import re
 import json
 import secrets
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 
 from dotenv import load_dotenv
@@ -21,9 +21,41 @@ app.secret_key = os.getenv('FLASK_SECRET_KEY', 'test-secret-key-12345')
 
 # ---------- settings ----------
 
-CLAUDE_MODEL = 'claude-haiku-4-5-20251001'
+def env_int(name, default):
+    try:
+        return int(os.getenv(name, default))
+    except ValueError:
+        return default
+
+# Everything a new client might change is a Railway variable, so a new deployment needs no code changes.
+# See CLIENT_SETUP.md for the full list.
+APP_NAME = os.getenv('APP_NAME', 'LabCast AI')
+APP_TAGLINE = os.getenv('APP_TAGLINE', 'Answers from MedLabConvo episode transcripts')
+BRAND_COLOUR = os.getenv('BRAND_COLOUR', '#3498db')
+WELCOME_TITLE = os.getenv('WELCOME_TITLE', 'Ask about the MedLabConvo episodes')
+WELCOME_TEXT = os.getenv('WELCOME_TEXT', 'Lab careers, internships, quality management, diagnostics and more. Try one of these:')
+SUGGESTED_QUESTIONS = [q.strip() for q in os.getenv(
+    'SUGGESTED_QUESTIONS',
+    'What makes a good medical laboratory scientist?|'
+    'How are lab interns exploited, and what can change?|'
+    'What is point-of-care testing and when is it useful?|'
+    'Why do genotype test results sometimes disagree?').split('|') if q.strip()]
+PINECONE_INDEX = os.getenv('PINECONE_INDEX', 'labcast')
+NAMESPACE = os.getenv('PINECONE_NAMESPACE', 'labcast')
+DATA_CONTROLLER = os.getenv('DATA_CONTROLLER', 'Trivesfere CIC')
+CONTACT_EMAIL = os.getenv('CONTACT_EMAIL', '')
+
+# Spending protection: messages per day (greetings are always answered but still count)
+DAILY_LIMIT_USER = env_int('DAILY_LIMIT_USER', 30)
+DAILY_LIMIT_GUEST = env_int('DAILY_LIMIT_GUEST', 10)
+DAILY_LIMIT_TOTAL = env_int('DAILY_LIMIT_TOTAL', 300)
+
+# Data retention: chats older than this are deleted automatically; idle guest accounts sooner
+RETENTION_DAYS = env_int('RETENTION_DAYS', 365)
+GUEST_RETENTION_DAYS = env_int('GUEST_RETENTION_DAYS', 30)
+
+CLAUDE_MODEL = os.getenv('CLAUDE_MODEL', 'claude-haiku-4-5-20251001')
 EMBED_MODEL = 'text-embedding-3-small'
-NAMESPACE = 'labcast'
 TOP_K = 5
 SIMILARITY_THRESHOLD = 0.30   # same cutoff Medics in Tech uses
 HISTORY_TURNS = 3             # previous question/answer pairs sent with each new question
@@ -67,7 +99,7 @@ def fix_lists(text):
 def display_title(title):
     return title.replace(' (with Timestamps)', '')
 
-SYSTEM_PROMPT = """You are LabCast AI, an assistant for the MedLabConvo podcast about biomedical science and medical laboratory practice.
+DEFAULT_SYSTEM_PROMPT = """You are LabCast AI, an assistant for the MedLabConvo podcast about biomedical science and medical laboratory practice.
 
 How to answer:
 - Base your answer on the episode excerpts provided. Say which episode a point comes from when it helps.
@@ -77,10 +109,14 @@ How to answer:
 - Keep answers concise and well structured. Use markdown, with nested bullets where items belong under a heading.
 - Do not give personal medical diagnosis or treatment advice.
 - Do not list sources yourself; the interface shows them."""
+SYSTEM_PROMPT = os.getenv('SYSTEM_PROMPT', DEFAULT_SYSTEM_PROMPT)
 
-FALLBACK = ("I couldn't find anything on that in the MedLabConvo episodes I have. "
+FALLBACK = os.getenv('FALLBACK_MESSAGE') or ("I couldn't find anything on that in the MedLabConvo episodes I have. "
             "Try asking about lab careers, internships, quality management, point-of-care testing, "
             "genotype testing, prenatal diagnostics or disease outbreaks.")
+
+GREETING_MESSAGE = os.getenv('GREETING_MESSAGE', "Hi there! I answer questions about biomedical science and "
+                             "laboratory medicine from MedLabConvo episodes. What would you like to know?")
 
 FRIENDLY_ERROR = "Sorry, I couldn't answer that just now. Please try again in a moment."
 
@@ -95,7 +131,7 @@ def get_clients():
     if not clients:
         clients['anthropic'] = Anthropic(api_key=os.getenv('ANTHROPIC_API_KEY'))
         clients['openai'] = OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
-        clients['index'] = Pinecone(api_key=os.getenv('PINECONE_API_KEY')).Index('labcast')
+        clients['index'] = Pinecone(api_key=os.getenv('PINECONE_API_KEY')).Index(PINECONE_INDEX)
     return clients
 
 # ---------- database ----------
@@ -216,7 +252,87 @@ def verify_conversation_ownership(conversation_id, user_id):
         row = conn.execute('SELECT user_id FROM conversations WHERE id = ?', (conversation_id,)).fetchone()
     return bool(row) and row['user_id'] == user_id
 
+def is_guest_name(username):
+    return (username or '').lower().startswith('guest-')
+
+def delete_user_data(conn, user_id, delete_account):
+    """Remove a user's chats, messages and ratings, and optionally the account itself."""
+    conn.execute('''DELETE FROM feedback WHERE user_id = ? OR message_id IN (
+                        SELECT m.id FROM messages m JOIN conversations c ON c.id = m.conversation_id
+                        WHERE c.user_id = ?)''', (user_id, user_id))
+    conn.execute('DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE user_id = ?)',
+                 (user_id,))
+    conn.execute('DELETE FROM conversations WHERE user_id = ?', (user_id,))
+    if delete_account:
+        conn.execute('DELETE FROM users WHERE id = ?', (user_id,))
+
+def purge_old_data():
+    """Apply the retention policy: old chats go, and idle guest accounts go with all their data."""
+    chat_cutoff = (datetime.now() - timedelta(days=RETENTION_DAYS)).strftime('%Y-%m-%d %H:%M')
+    guest_cutoff = (datetime.now() - timedelta(days=GUEST_RETENTION_DAYS)).strftime('%Y-%m-%d %H:%M')
+    with db() as conn:
+        old = [r['id'] for r in conn.execute('SELECT id FROM conversations WHERE created_at < ?', (chat_cutoff,))]
+        for conv_id in old:
+            conn.execute('DELETE FROM feedback WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)',
+                         (conv_id,))
+            conn.execute('DELETE FROM messages WHERE conversation_id = ?', (conv_id,))
+            conn.execute('DELETE FROM conversations WHERE id = ?', (conv_id,))
+        guests = conn.execute("""SELECT u.id FROM users u WHERE u.username LIKE 'guest-%'
+                                 AND u.created_at < ?
+                                 AND NOT EXISTS (SELECT 1 FROM conversations c
+                                                 WHERE c.user_id = u.id AND c.created_at >= ?)""",
+                              (guest_cutoff, guest_cutoff)).fetchall()
+        for row in guests:
+            delete_user_data(conn, row['id'], delete_account=True)
+
+last_purge = {'at': None}
+
+def purge_if_due():
+    if not last_purge['at'] or datetime.now() - last_purge['at'] > timedelta(hours=6):
+        last_purge['at'] = datetime.now()
+        try:
+            purge_old_data()
+        except Exception as e:
+            app.logger.exception('purge failed: %s', e)
+
+def questions_today(user_id=None):
+    start = datetime.now().strftime('%Y-%m-%d') + ' 00:00'
+    with db() as conn:
+        if user_id is None:
+            return conn.execute('SELECT COUNT(*) FROM messages WHERE created_at >= ?', (start,)).fetchone()[0]
+        return conn.execute('''SELECT COUNT(*) FROM messages m JOIN conversations c ON c.id = m.conversation_id
+                               WHERE c.user_id = ? AND m.created_at >= ?''', (user_id, start)).fetchone()[0]
+
+def limit_message(user_id, username):
+    """Return a message if this question would go over a daily limit, otherwise None."""
+    if questions_today() >= DAILY_LIMIT_TOTAL:
+        return ('Lots of people are using ' + APP_NAME + ' today and it has reached its daily limit. '
+                'Please come back tomorrow.')
+    if is_guest_name(username):
+        if questions_today(user_id) >= DAILY_LIMIT_GUEST:
+            return ("You've reached the guest limit of " + str(DAILY_LIMIT_GUEST) + ' questions today. '
+                    '<a href="/signup">Create a free account</a> for more, or come back tomorrow.')
+    elif questions_today(user_id) >= DAILY_LIMIT_USER:
+        return ("You've reached today's limit of " + str(DAILY_LIMIT_USER) + ' questions. '
+                'Please come back tomorrow.')
+    return None
+
 init_db()
+purge_if_due()
+
+@app.before_request
+def scheduled_purge():
+    purge_if_due()
+
+@app.context_processor
+def inject_brand():
+    return {'brand': {
+        'name': APP_NAME, 'tagline': APP_TAGLINE, 'colour': BRAND_COLOUR,
+        'welcome_title': WELCOME_TITLE, 'welcome_text': WELCOME_TEXT,
+        'suggestions': SUGGESTED_QUESTIONS, 'controller': DATA_CONTROLLER,
+        'contact': CONTACT_EMAIL, 'retention_days': RETENTION_DAYS,
+        'guest_retention_days': GUEST_RETENTION_DAYS,
+    }}
 
 # ---------- auth ----------
 
@@ -260,7 +376,7 @@ def signup():
         confirm = request.form.get('confirm_password', '').strip()
         if not username or not password or not confirm:
             return render_template('signup.html', error='All fields required')
-        if username.lower().startswith('guest-'):
+        if is_guest_name(username):
             return render_template('signup.html', error='Please choose a different username')
         if password != confirm:
             return render_template('signup.html', error='Passwords do not match')
@@ -285,6 +401,49 @@ def guest():
 def logout():
     session.clear()
     return redirect('/login')
+
+# ---------- account and privacy ----------
+
+@app.route('/privacy')
+def privacy():
+    return render_template('privacy.html', logged_in='username' in session,
+                           deleted=request.args.get('deleted') == '1')
+
+@app.route('/account')
+@require_login
+def account():
+    return render_template('account.html', username=session.get('username'),
+                           is_guest=is_guest_name(session.get('username')),
+                           message=request.args.get('message', ''), error=request.args.get('error', ''))
+
+@app.route('/account/password', methods=['POST'])
+@require_login
+def change_password():
+    username = session.get('username')
+    if is_guest_name(username):
+        return redirect('/account')
+    current = request.form.get('current_password', '')
+    new = request.form.get('new_password', '')
+    confirm = request.form.get('confirm_password', '')
+    if not verify_user(username, current):
+        return redirect('/account?error=Your+current+password+is+not+right')
+    if len(new) < 6:
+        return redirect('/account?error=New+password+must+be+at+least+6+characters')
+    if new != confirm:
+        return redirect('/account?error=New+passwords+do+not+match')
+    with db() as conn:
+        conn.execute('UPDATE users SET password_hash = ? WHERE username = ?', (generate_password_hash(new), username))
+    return redirect('/account?message=Password+changed')
+
+@app.route('/account/delete', methods=['POST'])
+@require_login
+def delete_account():
+    user_id = get_user_id(session.get('username'))
+    if user_id:
+        with db() as conn:
+            delete_user_data(conn, user_id, delete_account=True)
+    session.clear()
+    return redirect('/privacy?deleted=1')
 
 # ---------- pages ----------
 
@@ -345,13 +504,16 @@ def chat_api():
 
     if normalised in GREETINGS or normalised in FAREWELLS:
         if normalised in GREETINGS:
-            response = ("Hi there! I answer questions about biomedical science and laboratory medicine "
-                        "from MedLabConvo episodes. What would you like to know?")
+            response = GREETING_MESSAGE
         else:
             response = "You're welcome. Come back any time you have more questions about the lab."
         conv_id = current_conversation(user_id, user_message)
         message_id = save_message(conv_id, user_message, response, [])
         return jsonify({'message': response, 'sources': [], 'message_id': message_id})
+
+    over_limit = limit_message(user_id, session.get('username'))
+    if over_limit:
+        return jsonify({'message': over_limit, 'sources': [], 'limit': True}), 429
 
     conv_id = session.get('conversation_id')
     turns = recent_turns(conv_id) if conv_id and verify_conversation_ownership(conv_id, user_id) else []
@@ -425,22 +587,45 @@ def feedback():
     return jsonify({'status': 'ok'})
 
 INSIGHTS_PAGE = '''<!DOCTYPE html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>LabCast AI insights</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ brand.name }} insights</title>
 <style>body{font-family:-apple-system,sans-serif;margin:24px;color:#2c3e50}table{border-collapse:collapse;width:100%}
 td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left;font-size:14px;vertical-align:top}
 .stats span{display:inline-block;margin-right:24px;font-size:15px}</style></head><body>
-<h1>LabCast AI insights</h1>
+<h1>{{ brand.name }} insights</h1>
 <p class="stats"><span>Users: <b>{{ users }}</b></span><span>Guests: <b>{{ guests }}</b></span>
-<span>Questions: <b>{{ questions }}</b></span><span>👍 <b>{{ ups }}</b></span><span>👎 <b>{{ downs }}</b></span></p>
+<span>Questions: <b>{{ questions }}</b></span><span>Today: <b>{{ today }}</b></span><span>👍 <b>{{ ups }}</b></span><span>👎 <b>{{ downs }}</b></span></p>
 <p><a href="/chat">Back to chat</a></p>
+<form method="POST" action="/insights/reset" style="margin:16px 0">
+<label>Reset a user's password: <input name="username" placeholder="username" required></label>
+<button type="submit">Reset</button></form>
+{% if reset_user %}<p style="background:#fef9e7;padding:10px">Temporary password for <b>{{ reset_user }}</b>:
+<code>{{ reset_password }}</code>. Send it to them privately; they can change it under Account.</p>{% endif %}
+{% if reset_error %}<p style="color:#c0392b">{{ reset_error }}</p>{% endif %}
 <table><tr><th>When</th><th>User</th><th>Question</th><th>Rating</th></tr>
 {% for r in rows %}<tr><td>{{ r.created_at or "" }}</td><td>{{ r.username }}</td><td>{{ r.question }}</td>
 <td>{{ "👍" if r.rating == 1 else ("👎" if r.rating == -1 else "") }}</td></tr>{% endfor %}</table></body></html>'''
 
+def is_admin():
+    return session.get('username', '').lower() in ADMIN_USERNAMES
+
+@app.route('/insights/reset', methods=['POST'])
+@require_login
+def insights_reset():
+    if not is_admin():
+        return redirect('/chat')
+    username = request.form.get('username', '').strip()
+    if not get_user_id(username) or is_guest_name(username):
+        return insights(reset_error='No account called ' + username)
+    temporary = secrets.token_urlsafe(8)
+    with db() as conn:
+        conn.execute('UPDATE users SET password_hash = ? WHERE username = ?',
+                     (generate_password_hash(temporary), username))
+    return insights(reset_user=username, reset_password=temporary)
+
 @app.route('/insights')
 @require_login
-def insights():
-    if session.get('username', '').lower() not in ADMIN_USERNAMES:
+def insights(reset_user=None, reset_password=None, reset_error=None):
+    if not is_admin():
         return redirect('/chat')
     with db() as conn:
         rows = conn.execute('''SELECT m.created_at, u.username, m.question, f.rating
@@ -454,7 +639,8 @@ def insights():
         ups = conn.execute('SELECT COUNT(*) FROM feedback WHERE rating = 1').fetchone()[0]
         downs = conn.execute('SELECT COUNT(*) FROM feedback WHERE rating = -1').fetchone()[0]
     return render_template_string(INSIGHTS_PAGE, rows=rows, users=users, guests=guests,
-                                  questions=questions, ups=ups, downs=downs)
+                                  questions=questions, today=questions_today(), ups=ups, downs=downs,
+                                  reset_user=reset_user, reset_password=reset_password, reset_error=reset_error)
 
 @app.route('/health', methods=['GET'])
 def health():
