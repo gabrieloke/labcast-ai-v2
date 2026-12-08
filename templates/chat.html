@@ -271,6 +271,26 @@ word-wrap: break-word;
 line-height: 1.4;
 }
 
+.message-content p {
+margin-bottom: 8px;
+}
+
+.message-content ul,
+.message-content ol {
+margin: 6px 0 8px 22px;
+}
+
+.message-content li {
+margin-bottom: 4px;
+}
+
+.message-content h1,
+.message-content h2,
+.message-content h3 {
+font-size: 16px;
+margin: 10px 0 6px;
+}
+
 .sources {
 margin-top: 10px;
 padding-top: 10px;
@@ -556,6 +576,98 @@ cursor: pointer;
 text-decoration: underline;
 }
 
+.welcome {
+text-align: center;
+color: #7f8c8d;
+margin: 40px auto 0;
+max-width: 560px;
+}
+
+.welcome h2 {
+color: #2c3e50;
+font-size: 20px;
+margin-bottom: 8px;
+}
+
+.suggestions {
+display: flex;
+flex-wrap: wrap;
+gap: 10px;
+justify-content: center;
+margin-top: 20px;
+}
+
+.suggestion {
+background: #ecf0f1;
+border: 1px solid #d5dbdb;
+color: #2c3e50;
+padding: 10px 14px;
+border-radius: 18px;
+cursor: pointer;
+font-size: 14px;
+touch-action: manipulation;
+}
+
+.suggestion:hover {
+background: #dfe6e9;
+}
+
+.source-item a {
+color: #2980b9;
+text-decoration: none;
+}
+
+.source-item a:hover {
+text-decoration: underline;
+}
+
+.feedback {
+margin-top: 8px;
+display: flex;
+gap: 6px;
+align-items: center;
+font-size: 12px;
+color: #7f8c8d;
+}
+
+.feedback button {
+background: none;
+border: 1px solid #d5dbdb;
+border-radius: 4px;
+cursor: pointer;
+padding: 2px 8px;
+font-size: 14px;
+}
+
+.feedback button.chosen {
+background: #3498db;
+border-color: #3498db;
+}
+
+.retry-btn {
+margin-top: 8px;
+background: #3498db;
+color: white;
+border: none;
+border-radius: 4px;
+padding: 6px 12px;
+cursor: pointer;
+font-size: 13px;
+}
+
+.guest-banner {
+background: #fef9e7;
+color: #7d6608;
+padding: 8px 15px;
+font-size: 13px;
+text-align: center;
+border-bottom: 1px solid #f9e79f;
+}
+
+.guest-banner a {
+color: #2980b9;
+}
+
 /* Prevent zooming on input focus on iOS */
 input {
 font-size: 16px !important;
@@ -621,6 +733,10 @@ font-size: 16px !important;
 </div>
 </div>
 
+{% if is_guest %}
+<div class="guest-banner">You're trying LabCast as a guest. <a href="/signup">Create an account</a> to keep your chats.</div>
+{% endif %}
+
 <div class="chat-container" id="chatContainer"></div>
 
 <div class="footer">
@@ -638,6 +754,7 @@ font-size: 16px !important;
 <script>
 let currentConversationId = null;
 let isMuted = false;
+let suppressSpeech = false;
 const username = "{{ username }}";
 
 // MOBILE SIDEBAR TOGGLE
@@ -687,23 +804,65 @@ list.appendChild(item);
 
 function loadConversation(id) {
 currentConversationId = id;
+window.speechSynthesis && window.speechSynthesis.cancel();
 fetch(`/conversation/${id}`)
 .then(r => r.json())
 .then(data => {
 document.getElementById('chatContainer').innerHTML = '';
+suppressSpeech = true;
 data.messages.forEach(msg => {
-addMessageToChat(msg.question, 'user');
-addMessageToChat(msg.answer, 'assistant', msg.sources);
+addMessageToChat(escapeHtml(msg.question), 'user');
+addMessageToChat(msg.answer, 'assistant', msg.sources, msg.id, null, msg.rating);
 });
+suppressSpeech = false;
 scrollToBottom();
 });
+}
+
+const SUGGESTIONS = [
+'What makes a good medical laboratory scientist?',
+'How are lab interns exploited, and what can change?',
+'What is point-of-care testing and when is it useful?',
+'Why do genotype test results sometimes disagree?'
+];
+
+function escapeHtml(text) {
+const div = document.createElement('div');
+div.textContent = text == null ? '' : String(text);
+return div.innerHTML;
+}
+
+function showWelcome() {
+const container = document.getElementById('chatContainer');
+container.innerHTML = '';
+const box = document.createElement('div');
+box.className = 'welcome';
+box.id = 'welcome';
+box.innerHTML = '<h2>Ask about the MedLabConvo episodes</h2>' +
+'<p>Lab careers, internships, quality management, diagnostics and more. Try one of these:</p>';
+const list = document.createElement('div');
+list.className = 'suggestions';
+SUGGESTIONS.forEach(q => {
+const chip = document.createElement('button');
+chip.className = 'suggestion';
+chip.textContent = q;
+chip.onclick = () => askQuestion(q);
+list.appendChild(chip);
+});
+box.appendChild(list);
+container.appendChild(box);
+}
+
+function clearWelcome() {
+const welcome = document.getElementById('welcome');
+if (welcome) welcome.remove();
 }
 
 function newChat() {
 fetch('/new_chat', { method: 'POST' })
 .then(() => {
 currentConversationId = null;
-document.getElementById('chatContainer').innerHTML = '';
+showWelcome();
 document.getElementById('messageInput').value = '';
 loadConversationHistory();
 })
@@ -713,30 +872,41 @@ loadConversationHistory();
 function sendMessage() {
 const input = document.getElementById('messageInput').value.trim();
 if (!input) return;
+document.getElementById('messageInput').value = '';
+askQuestion(input);
+}
 
+function askQuestion(input) {
 const btn = document.getElementById('sendBtn');
+if (btn.disabled) return;
 btn.disabled = true;
 btn.innerHTML = '<div class="loading"></div>';
 
-addMessageToChat(input, 'user');
-document.getElementById('messageInput').value = '';
+clearWelcome();
+addMessageToChat(escapeHtml(input), 'user');
+scrollToBottom();
 
 fetch('/chat_api', {
 method: 'POST',
 headers: { 'Content-Type': 'application/json' },
 body: JSON.stringify({ message: input })
 })
-.then(r => r.json())
-.then(data => {
-if (data.error) {
-addMessageToChat('Error: ' + data.error, 'assistant');
+.then(async r => {
+let data = {};
+try { data = await r.json(); } catch (e) {}
+if (r.status === 401) {
+addMessageToChat('Your session has ended. <a href="/login">Log in again</a> to continue.', 'assistant');
+return;
+}
+if (data.retry || !data.message) {
+addMessageToChat(escapeHtml(data.message || data.error || 'Sorry, something went wrong. Please try again.'), 'assistant', [], null, input);
 } else {
-addMessageToChat(data.message, 'assistant', data.sources);
+addMessageToChat(data.message, 'assistant', data.sources, data.message_id);
 }
 loadConversationHistory();
 })
-.catch(e => {
-addMessageToChat('Error: ' + e, 'assistant');
+.catch(() => {
+addMessageToChat('Connection problem. Please check your internet and try again.', 'assistant', [], null, input);
 })
 .finally(() => {
 btn.disabled = false;
@@ -745,7 +915,7 @@ scrollToBottom();
 });
 }
 
-function addMessageToChat(text, role, sources = []) {
+function addMessageToChat(text, role, sources = [], messageId = null, retryQuestion = null, rating = null) {
 const container = document.getElementById('chatContainer');
 const msgDiv = document.createElement('div');
 msgDiv.className = 'message ' + role;
@@ -754,21 +924,60 @@ let content = `<div class="message-content">${text}</div>`;
 if (sources && sources.length > 0) {
 content += '<div class="sources"><strong>Sources:</strong>';
 sources.forEach(s => {
-content += `<div class="source-item">• ${s.episode}</div>`;
+const title = escapeHtml(s.episode);
+if (s.link) {
+content += `<div class="source-item">• <a href="${encodeURI(s.link)}" target="_blank" rel="noopener">${title} ▶</a></div>`;
+} else {
+content += `<div class="source-item">• ${title}</div>`;
+}
 });
 content += '</div>';
 }
-
 msgDiv.innerHTML = content;
+
+if (role === 'assistant' && messageId) {
+const fb = document.createElement('div');
+fb.className = 'feedback';
+fb.innerHTML = '<span>Was this helpful?</span>';
+[[1, '👍'], [-1, '👎']].forEach(([value, icon]) => {
+const b = document.createElement('button');
+b.textContent = icon;
+if (rating === value) b.classList.add('chosen');
+b.onclick = () => {
+fetch('/feedback', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ message_id: messageId, rating: value })
+}).then(r => {
+if (r.ok) {
+fb.querySelectorAll('button').forEach(x => x.classList.remove('chosen'));
+b.classList.add('chosen');
+fb.querySelector('span').textContent = 'Thanks for the feedback';
+}
+});
+};
+fb.appendChild(b);
+});
+msgDiv.appendChild(fb);
+}
+
+if (retryQuestion) {
+const retry = document.createElement('button');
+retry.className = 'retry-btn';
+retry.textContent = 'Try again';
+retry.onclick = () => { msgDiv.remove(); askQuestion(retryQuestion); };
+msgDiv.appendChild(retry);
+}
+
 container.appendChild(msgDiv);
 
-if (role === 'assistant') {
+if (role === 'assistant' && !retryQuestion) {
 speakText(text);
 }
 }
 
 function speakText(text) {
-if (isMuted) return;
+if (isMuted || suppressSpeech) return;
 
 const plainText = text.replace(/<[^>]*>/g, '');
 
@@ -810,6 +1019,7 @@ e.preventDefault();
 }
 }, false);
 
+showWelcome();
 loadConversationHistory();
 </script>
 </body>
