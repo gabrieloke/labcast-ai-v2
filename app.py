@@ -311,7 +311,7 @@ Answer questions using only the provided episode transcripts. Keep answers conci
 If the context doesn't address the question, say so directly."""
         
         response_obj = anthropic_client.messages.create(
-            model='claude-sonnet-4-5',
+            model='claude-haiku-4-5-20251001',
             max_tokens=1000,
             system=system_prompt,
             messages=[
