@@ -48,6 +48,22 @@ EPISODE_LINKS = {
     'Interns or Instruments? The Hidden Exploitation in Medical Labs': 'https://www.youtube.com/watch?v=OzNiWmBz65U',
 }
 
+LIST_ITEM = re.compile(r"^(\s*)([-*+]|\d+\.)\s")
+
+def fix_lists(text):
+    """Markdown needs a blank line before a list and 4-space nesting; Claude often gives neither."""
+    out = []
+    for line in text.split("\n"):
+        match = LIST_ITEM.match(line)
+        if match:
+            indent = len(match.group(1).expandtabs(4))
+            if 0 < indent < 4:
+                line = "    " + line.lstrip()
+            if out and out[-1].strip() and not LIST_ITEM.match(out[-1]):
+                out.append("")
+        out.append(line)
+    return "\n".join(out)
+
 def display_title(title):
     return title.replace(' (with Timestamps)', '')
 
@@ -371,7 +387,7 @@ def chat_api():
 
         response_obj = c['anthropic'].messages.create(
             model=CLAUDE_MODEL, max_tokens=1000, system=SYSTEM_PROMPT, messages=messages)
-        answer_html = markdown.markdown(response_obj.content[0].text, extensions=['sane_lists'])
+        answer_html = markdown.markdown(fix_lists(response_obj.content[0].text), extensions=['sane_lists'])
 
         sources, seen = [], set()
         for m in matches:
