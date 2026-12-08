@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sign Up — LabCast AI</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -18,6 +20,9 @@
         .link { text-align: center; margin-top: 16px; font-size: 14px; }
         .link a { color: #667eea; text-decoration: none; }
         .link a:hover { text-decoration: underline; }
+        .divider { text-align: center; color: #999; font-size: 13px; margin: 18px 0 10px; }
+        .btn-guest { display: block; width: 100%; padding: 12px; background: white; color: #667eea; border: 1px solid #667eea; border-radius: 4px; font-size: 14px; font-weight: 500; text-align: center; text-decoration: none; }
+        .btn-guest:hover { background: #f3f4fe; }
     </style>
 </head>
 <body>
@@ -47,6 +52,9 @@
             
             <button type="submit" class="btn">Sign Up</button>
         </form>
+
+        <div class="divider">or</div>
+        <a class="btn-guest" href="/guest">Try it without an account</a>
         
         <div class="link">
             Already have an account? <a href="/login">Log In</a>
